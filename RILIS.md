@@ -1,0 +1,3 @@
+- Welcome dan login dibuat lebih tenang dan profesional
+- Pilihan gaya tampilan yang sudah tidak berfungsi dihapus
+- Pembaruan diambil dari repo PUSH
