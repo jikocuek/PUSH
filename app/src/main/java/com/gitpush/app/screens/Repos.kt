@@ -1,0 +1,162 @@
+package com.gitpush.app
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import org.json.JSONObject
+import java.time.Instant
+import kotlin.math.PI
+import kotlin.math.sin
+
+/** Kartu repo bersih & ringan untuk scroll 120Hz yang mulus. */
+@Composable
+fun RepoCard(r: JSONObject, onBrowse: () -> Unit, onPush: () -> Unit, onDelete: () -> Unit, onRename: () -> Unit, modifier: Modifier = Modifier) {
+    val lang = r.s("language")
+    val tint = if (lang.isNotEmpty()) langColor(lang) else P.accent
+    val locked = r.optBoolean("private")
+    val pushed = r.s("pushed_at")
+    val hot = remember(pushed) {
+        runCatching { System.currentTimeMillis() - Instant.parse(pushed).toEpochMilli() < 86_400_000L }.getOrDefault(false)
+    }
+    val btnFg = if (P.accent.red * 0.299f + P.accent.green * 0.587f + P.accent.blue * 0.114f > 0.58f) Color(0xFF06130E) else Color.White
+    val glow = 0f
+    Column(
+        modifier.fillMaxWidth().padding(bottom = 12.dp)
+            .glass(RoundedCornerShape(rad(18)))
+            .drawBehind {
+                val at = Offset(size.width * 0.96f, 0f)
+                drawCircle(
+                    Brush.radialGradient(listOf(tint.copy(glow), Color.Transparent), at, size.width * 0.45f),
+                    size.width * 0.45f, at
+                )
+            }
+            .pressable(hl = true, onClick = onBrowse)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(42.dp).clip(RoundedCornerShape(rad(12))).background(tint.copy(0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Glyph(if (locked) G.Lock else G.Folder, tint, 20.dp, filled = true)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                T(r.s("name"), 16, FontWeight.Bold, max = 1)
+                T(listOf(lang, ago(pushed)).filter { it.isNotEmpty() }.joinToString(" · "), 12, color = P.mute, max = 1)
+            }
+            if (hot) Box(Modifier.clip(CircleShape).background(P.green.copy(0.15f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                T("Baru", 11, FontWeight.Bold, P.green, max = 1)
+            }
+        }
+        if (r.s("description").isNotEmpty()) {
+            T(r.s("description"), 13, color = P.mute, lh = 18f, max = 2, modifier = Modifier.padding(top = 9.dp))
+        }
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(
+                listOf(
+                    if (locked) "Privat" else "Publik",
+                    "★ " + kfmt(r.optInt("stargazers_count")),
+                    fmt(r.optLong("size") * 1024)
+                ).joinToString("  ·  "),
+                12, color = P.mute, max = 1, modifier = Modifier.weight(1f)
+            )
+            ELink("Ubah", P.mute, size = 13) { onRename() }
+            Spacer(Modifier.width(6.dp))
+            ELink("Hapus", P.mute, size = 13) { onDelete() }
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.pressable(scale = 0.92f, onClick = onPush).clip(CircleShape)
+                    .background(Brush.horizontalGradient(listOf(P.accent, P.indigo)))
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
+            ) { T("Push", 13, FontWeight.Bold, btnFg, max = 1) }
+        }
+    }
+}
+
+@Composable
+fun ReposTab(
+    repos: List<JSONObject>, loading: Boolean, err: String, reload: () -> Unit,
+    onBrowse: (JSONObject) -> Unit, onPush: (JSONObject) -> Unit, onDelete: (JSONObject) -> Unit, onCreate: () -> Unit, onRename: (JSONObject) -> Unit
+) {
+    var q by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableIntStateOf(0) }   // 0 semua, 1 publik, 2 privat
+    val list = remember(repos, q, filter) {
+        repos.filter { it.s("name").contains(q, true) && (filter == 0 || it.optBoolean("private") == (filter == 2)) }.sortedByDescending { it.s("pushed_at") }
+    }
+    val state = rememberLazyListState()
+    val spin = loopPhase(900)
+    var turns by remember { mutableIntStateOf(0) }
+    val accent = P.accent
+    val turn = animateFloatAsState(turns * 360f, spring(dampingRatio = .7f, stiffness = 90f), label = "turn")
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().statusBarsPadding().rubberBand(), state = state,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp)
+        ) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.reveal(0), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { LargeTitle("Repositori", "${countUp(list.size)} dari ${repos.size}") }
+                        Box(
+                            Modifier.size(36.dp).pressable(scale = .85f) { turns++; reload() }.clip(CircleShape).background(P.fill),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(Modifier.size(18.dp).graphicsLayer { rotationZ = turn.value + if (loading) spin.value * 360f else 0f }) {
+                                val w = 2.dp.toPx()
+                                val c = center
+                                drawArc(accent, -60f, 290f, false, style = Stroke(w, cap = StrokeCap.Round))
+                                val tip = Offset(c.x + size.width * .25f, c.y - size.height * .43f)
+                                drawLine(accent, tip, tip + Offset(5.dp.toPx(), 1.dp.toPx()), w, StrokeCap.Round)
+                                drawLine(accent, tip, tip + Offset(1.dp.toPx(), 5.dp.toPx()), w, StrokeCap.Round)
+                            }
+                        }
+                    }
+                    GradientButton("Buat repo baru", glyph = G.Plus, onClick = onCreate)
+                    Box(Modifier.reveal(1)) { SearchBar(q, { q = it }) }
+                    Box(Modifier.reveal(2)) { Segmented(listOf("Semua", "Publik", "Privat"), filter) { filter = it } }
+                    if (loading) Loader(Modifier.fillMaxWidth().height(3.dp))
+                    if (err.isNotEmpty()) T(err, 13, color = P.danger)
+                }
+            }
+            if (list.isEmpty() && !loading) item {
+                Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.bob()) {
+                        Glyph(G.Folder, P.accent, 64.dp, filled = true, modifier = Modifier.graphicsLayer { rotationZ = sin(spin.value * 2f * PI.toFloat()) * 3f })
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    T(if (repos.isEmpty()) "Belum ada repo. Ketuk \"Buat repo baru\" di atas." else "Tidak ada hasil.", 14, color = P.mute, align = TextAlign.Center)
+                }
+            }
+            if (loading && repos.isEmpty()) items(3) { Box(Modifier.padding(bottom = 12.dp)) { Skeleton(Modifier.fillMaxWidth().height(120.dp)) } }
+            itemsIndexed(list, key = { _, r -> r.optLong("id") }) { i, r ->
+                val id = r.optLong("id")
+                RepoCard(r, { onBrowse(r) }, { onPush(r) }, { onDelete(r) }, { onRename(r) }, Modifier.animateItem())
+            }
+        }
+    }
+}

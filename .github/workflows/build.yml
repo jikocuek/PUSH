@@ -25,10 +25,10 @@ jobs:
         with: { gradle-version: "8.7" }
       - name: Hapus berkas usang dari versi lama
         run: |
-          # Upload ZIP ke GitHub hanya menambah/menimpa berkas, tidak menghapus.
-          # Profile.kt dihapus sejak v6.3 tetapi masih tersisa di repo dan membuat build gagal.
-          rm -fv app/src/main/java/com/gitpush/app/Profile.kt
-          rm -fv app/src/main/java/com/gitpush/app/{Live,Office3D,Fpp,Motion}.kt
+          # Upload ZIP hanya menambah/menimpa, jadi salinan lama dibersihkan sebelum build.
+          D=app/src/main/java/com/gitpush/app
+          rm -fv $D/{Profile,Live,Office3D,Fpp,Motion,Celebrate}.kt
+          for f in $D/{data,screens,ui}/*.kt; do rm -fv "$D/$(basename "$f")"; done
       - name: Pulihkan keystore dari secret (opsional)
         env:
           KS_B64: ${{ secrets.KS_B64 }}
