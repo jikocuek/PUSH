@@ -1,2 +1,4 @@
-- Source code dirapikan ke folder data, screens, dan ui
-- Catatan lama dihapus
+- Streak Pet baru: kucing berbayang dengan napas, kedip, lirikan, ekor bergelombang, menguap, dan melambai
+- Disentuh: melompat, matanya mengikuti jari, keluar hati dan balon kata
+- Latar mengikuti jam (pagi, siang, senja, malam) dengan bintang, awan, dan kunang-kunang
+- Api streak, aura, sayap, dan ledakan evolusi yang lebih hidup

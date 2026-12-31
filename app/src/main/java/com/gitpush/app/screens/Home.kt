@@ -107,6 +107,7 @@ fun HomeTab(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Hero(name, u.s("avatar_url"), rev, repos.size, week, synced, scroll)
+            StreakPet()
             HistoryCard()
             if (loading) Loader(Modifier.fillMaxWidth().height(3.dp))
             if (err.isNotEmpty()) {
